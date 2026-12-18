@@ -1,0 +1,382 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>國旗查驗</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@700;900&display=swap" rel="stylesheet">
+<style>
+/* Layout: one centered "border control desk" column. Flag in a passport-style frame, verdict stamped over it. */
+:root{
+  --bg:#e7ecf0; --card:#ffffff; --ink:#14213d; --muted:#5b6678; --line:#c9d2dc;
+  --stamp:#c1272d; --ok:#0f766e; --accent:#14213d; --accent-ink:#ffffff;
+  --display:"Noto Serif TC","Songti TC",serif; --body:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif; --mono:"IBM Plex Mono",ui-monospace,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){ --bg:#0f1626; --card:#18223a; --ink:#e8ecf5; --muted:#9aa6bd; --line:#2c3a5a; --stamp:#ff6b6b; --ok:#4fd1c5; --accent:#e8ecf5; --accent-ink:#0f1626; color-scheme:dark; }
+}
+:root[data-theme="dark"]{ --bg:#0f1626; --card:#18223a; --ink:#e8ecf5; --muted:#9aa6bd; --line:#2c3a5a; --stamp:#ff6b6b; --ok:#4fd1c5; --accent:#e8ecf5; --accent-ink:#0f1626; color-scheme:dark; }
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);line-height:1.6;padding-block:24px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:640px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+header h1{font-family:var(--display);font-weight:900;font-size:2rem;margin:0;letter-spacing:.04em;text-wrap:balance}
+header p{margin:4px 0 0;color:var(--muted)}
+.stats{display:flex;gap:8px;flex-wrap:wrap;font-family:var(--mono);font-size:.85rem}
+.stats span{border:1px solid var(--line);background:var(--card);padding:4px 10px;border-radius:999px;font-variant-numeric:tabular-nums}
+.frame{position:relative;background:var(--card);border:1px solid var(--line);padding:14px;margin:0;border-radius:6px}
+.frame .label{font-family:var(--mono);font-size:.72rem;letter-spacing:.12em;color:var(--muted);text-transform:uppercase;margin-bottom:8px}
+.flagbox{aspect-ratio:3/2;display:flex;align-items:center;justify-content:center;background:repeating-linear-gradient(45deg,transparent 0 10px,color-mix(in srgb,var(--line) 40%,transparent) 10px 11px);border:1px solid var(--line);overflow:hidden}
+.flagbox img{max-width:100%;max-height:100%;display:block;box-shadow:0 1px 6px rgba(0,0,0,.25)}
+.stamp{position:absolute;right:22px;bottom:70px;font-family:var(--display);font-weight:900;font-size:1.9rem;border:4px solid currentColor;padding:2px 14px;border-radius:6px;transform:rotate(-12deg) scale(1);opacity:0;pointer-events:none;background:color-mix(in srgb,var(--card) 80%,transparent)}
+.stamp.show{opacity:.95;animation:slam .28s ease-out}
+.stamp.good{color:var(--ok)} .stamp.bad{color:var(--stamp)}
+@keyframes slam{from{transform:rotate(-12deg) scale(2);opacity:0}to{transform:rotate(-12deg) scale(1);opacity:.95}}
+.reveal{min-height:3.4em;margin:12px 0 0;font-size:1rem}
+.reveal b{font-family:var(--display)}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+button{font:inherit;cursor:pointer;border-radius:6px;border:2px solid var(--accent);padding:14px 10px;background:var(--card);color:var(--ink);font-weight:700;font-size:1.05rem}
+button.primary{background:var(--accent);color:var(--accent-ink)}
+button:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible,summary:focus-visible{outline:3px solid var(--stamp);outline-offset:2px}
+button small{display:block;font-weight:400;font-size:.75rem;opacity:.75}
+.next{width:100%}
+.end{display:none;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:24px;text-align:center}
+.end .big{font-family:var(--display);font-size:3rem;font-weight:900;margin:0}
+.end p{margin:6px 0}
+.hint,.foot{font-size:.82rem;color:var(--muted)}
+details{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:10px 14px}
+summary{cursor:pointer;font-weight:500}
+#linkOut{font-family:var(--mono);font-size:.78rem;white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;max-height:240px;overflow:auto}
+a{color:inherit}
+@media (prefers-reduced-motion:reduce){.stamp.show{animation:none}.flagbox img{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>國旗查驗</h1>
+    <p>這面旗，是現存主權國家的國旗嗎？存在就放行，不存在就拒絕。</p>
+  </header>
+  <div class="stats" aria-live="polite">
+    <span id="sQ">第 0 / 20 題</span><span id="sScore">答對 0</span><span id="sStreak">連對 0</span><span id="sBest">最高 0</span>
+  </div>
+
+  <section id="game" class="wrap" style="gap:16px">
+    <figure class="frame">
+      <div class="label">Flag inspection · 旗幟查驗</div>
+      <div class="flagbox"><img id="flag" alt="待查驗的國旗" width="480" height="320"></div>
+      <div id="stamp" class="stamp" aria-hidden="true"></div>
+      <figcaption id="reveal" class="reveal" aria-live="polite">載入中…</figcaption>
+    </figure>
+    <div class="actions">
+      <button id="bReal" disabled>存在 <small>← 方向鍵</small></button>
+      <button id="bFake" disabled>不存在 <small>→ 方向鍵</small></button>
+    </div>
+    <button id="bNext" class="primary next" hidden>下一題 <small>Enter</small></button>
+  </section>
+
+  <section id="end" class="end" aria-live="polite">
+    <p class="big" id="eScore"></p>
+    <p id="eText"></p>
+    <p class="hint" id="eBest"></p>
+    <button id="bAgain" class="primary" style="margin-top:12px;width:100%">再玩一輪</button>
+  </section>
+
+  <p class="hint">「不存在」的旗有三種：程式隨機生成的虛構旗、把真旗換了顏色的改造旗，以及已經滅亡的國家（蘇聯、東德、南斯拉夫等）的舊旗。</p>
+
+  <details>
+    <summary>題庫與圖片連結檢查</summary>
+    <p class="hint">題庫共 <span id="nCountries"></span> 面旗：聯合國 193 個會員國，加上梵蒂岡、巴勒斯坦、台灣、科索沃。圖片依序嘗試 flagcdn.com PNG、flagcdn.com SVG、Wikimedia Commons，載入失敗的旗會自動跳過。</p>
+    <button id="bCheck" style="width:100%">檢查全部圖片網址</button>
+    <pre id="linkOut"></pre>
+  </details>
+
+  <p class="foot">圖片來源：<a href="https://flagcdn.com/" target="_blank" rel="noopener">flagcdn.com</a>（<a href="https://flagpedia.net/" target="_blank" rel="noopener">Flagpedia</a>）與 <a href="https://commons.wikimedia.org/" target="_blank" rel="noopener">Wikimedia Commons</a>。</p>
+</div>
+
+<script>
+// [flagcdn code, 中文名, Wikimedia「Flag of …」名稱]
+const C=[
+["af","阿富汗","Afghanistan"],["al","阿爾巴尼亞","Albania"],["dz","阿爾及利亞","Algeria"],["ad","安道爾","Andorra"],["ao","安哥拉","Angola"],
+["ag","安地卡及巴布達","Antigua and Barbuda"],["ar","阿根廷","Argentina"],["am","亞美尼亞","Armenia"],["au","澳洲","Australia"],["at","奧地利","Austria"],
+["az","亞塞拜然","Azerbaijan"],["bs","巴哈馬","the Bahamas"],["bh","巴林","Bahrain"],["bd","孟加拉","Bangladesh"],["bb","巴貝多","Barbados"],
+["by","白俄羅斯","Belarus"],["be","比利時","Belgium"],["bz","貝里斯","Belize"],["bj","貝南","Benin"],["bt","不丹","Bhutan"],
+["bo","玻利維亞","Bolivia"],["ba","波士尼亞與赫塞哥維納","Bosnia and Herzegovina"],["bw","波札那","Botswana"],["br","巴西","Brazil"],["bn","汶萊","Brunei"],
+["bg","保加利亞","Bulgaria"],["bf","布吉納法索","Burkina Faso"],["bi","蒲隆地","Burundi"],["cv","維德角","Cape Verde"],["kh","柬埔寨","Cambodia"],
+["cm","喀麥隆","Cameroon"],["ca","加拿大","Canada"],["cf","中非共和國","the Central African Republic"],["td","查德","Chad"],["cl","智利","Chile"],
+["cn","中國","the People's Republic of China"],["co","哥倫比亞","Colombia"],["km","葛摩","the Comoros"],["cg","剛果共和國","the Republic of the Congo"],
+["cd","剛果民主共和國","the Democratic Republic of the Congo"],["cr","哥斯大黎加","Costa Rica"],["ci","象牙海岸","Ivory Coast"],["hr","克羅埃西亞","Croatia"],
+["cu","古巴","Cuba"],["cy","賽普勒斯","Cyprus"],["cz","捷克","the Czech Republic"],["dk","丹麥","Denmark"],["dj","吉布地","Djibouti"],
+["dm","多米尼克","Dominica"],["do","多明尼加","the Dominican Republic"],["ec","厄瓜多","Ecuador"],["eg","埃及","Egypt"],["sv","薩爾瓦多","El Salvador"],
+["gq","赤道幾內亞","Equatorial Guinea"],["er","厄利垂亞","Eritrea"],["ee","愛沙尼亞","Estonia"],["sz","史瓦帝尼","Eswatini"],["et","衣索比亞","Ethiopia"],
+["fj","斐濟","Fiji"],["fi","芬蘭","Finland"],["fr","法國","France"],["ga","加彭","Gabon"],["gm","甘比亞","the Gambia"],
+["ge","喬治亞","Georgia"],["de","德國","Germany"],["gh","迦納","Ghana"],["gr","希臘","Greece"],["gd","格瑞那達","Grenada"],
+["gt","瓜地馬拉","Guatemala"],["gn","幾內亞","Guinea"],["gw","幾內亞比索","Guinea-Bissau"],["gy","蓋亞那","Guyana"],["ht","海地","Haiti"],
+["hn","宏都拉斯","Honduras"],["hu","匈牙利","Hungary"],["is","冰島","Iceland"],["in","印度","India"],["id","印尼","Indonesia"],
+["ir","伊朗","Iran"],["iq","伊拉克","Iraq"],["ie","愛爾蘭","Ireland"],["il","以色列","Israel"],["it","義大利","Italy"],
+["jm","牙買加","Jamaica"],["jp","日本","Japan"],["jo","約旦","Jordan"],["kz","哈薩克","Kazakhstan"],["ke","肯亞","Kenya"],
+["ki","吉里巴斯","Kiribati"],["kp","北韓","North Korea"],["kr","南韓","South Korea"],["kw","科威特","Kuwait"],["kg","吉爾吉斯","Kyrgyzstan"],
+["la","寮國","Laos"],["lv","拉脫維亞","Latvia"],["lb","黎巴嫩","Lebanon"],["ls","賴索托","Lesotho"],["lr","賴比瑞亞","Liberia"],
+["ly","利比亞","Libya"],["li","列支敦斯登","Liechtenstein"],["lt","立陶宛","Lithuania"],["lu","盧森堡","Luxembourg"],["mg","馬達加斯加","Madagascar"],
+["mw","馬拉威","Malawi"],["my","馬來西亞","Malaysia"],["mv","馬爾地夫","the Maldives"],["ml","馬利","Mali"],["mt","馬爾他","Malta"],
+["mh","馬紹爾群島","the Marshall Islands"],["mr","茅利塔尼亞","Mauritania"],["mu","模里西斯","Mauritius"],["mx","墨西哥","Mexico"],
+["fm","密克羅尼西亞","the Federated States of Micronesia"],["md","摩爾多瓦","Moldova"],["mc","摩納哥","Monaco"],["mn","蒙古","Mongolia"],
+["me","蒙特內哥羅","Montenegro"],["ma","摩洛哥","Morocco"],["mz","莫三比克","Mozambique"],["mm","緬甸","Myanmar"],["na","納米比亞","Namibia"],
+["nr","諾魯","Nauru"],["np","尼泊爾","Nepal"],["nl","荷蘭","the Netherlands"],["nz","紐西蘭","New Zealand"],["ni","尼加拉瓜","Nicaragua"],
+["ne","尼日","Niger"],["ng","奈及利亞","Nigeria"],["mk","北馬其頓","North Macedonia"],["no","挪威","Norway"],["om","阿曼","Oman"],
+["pk","巴基斯坦","Pakistan"],["pw","帛琉","Palau"],["pa","巴拿馬","Panama"],["pg","巴布亞紐幾內亞","Papua New Guinea"],["py","巴拉圭","Paraguay"],
+["pe","秘魯","Peru"],["ph","菲律賓","the Philippines"],["pl","波蘭","Poland"],["pt","葡萄牙","Portugal"],["qa","卡達","Qatar"],
+["ro","羅馬尼亞","Romania"],["ru","俄羅斯","Russia"],["rw","盧安達","Rwanda"],["kn","聖克里斯多福及尼維斯","Saint Kitts and Nevis"],
+["lc","聖露西亞","Saint Lucia"],["vc","聖文森及格瑞那丁","Saint Vincent and the Grenadines"],["ws","薩摩亞","Samoa"],["sm","聖馬利諾","San Marino"],
+["st","聖多美普林西比","São Tomé and Príncipe"],["sa","沙烏地阿拉伯","Saudi Arabia"],["sn","塞內加爾","Senegal"],["rs","塞爾維亞","Serbia"],
+["sc","塞席爾","Seychelles"],["sl","獅子山","Sierra Leone"],["sg","新加坡","Singapore"],["sk","斯洛伐克","Slovakia"],["si","斯洛維尼亞","Slovenia"],
+["sb","索羅門群島","the Solomon Islands"],["so","索馬利亞","Somalia"],["za","南非","South Africa"],["ss","南蘇丹","South Sudan"],["es","西班牙","Spain"],
+["lk","斯里蘭卡","Sri Lanka"],["sd","蘇丹","Sudan"],["sr","蘇利南","Suriname"],["se","瑞典","Sweden"],["ch","瑞士","Switzerland"],
+["sy","敘利亞","Syria"],["tj","塔吉克","Tajikistan"],["tz","坦尚尼亞","Tanzania"],["th","泰國","Thailand"],["tl","東帝汶","East Timor"],
+["tg","多哥","Togo"],["to","東加","Tonga"],["tt","千里達及托巴哥","Trinidad and Tobago"],["tn","突尼西亞","Tunisia"],["tr","土耳其","Turkey"],
+["tm","土庫曼","Turkmenistan"],["tv","吐瓦魯","Tuvalu"],["ug","烏干達","Uganda"],["ua","烏克蘭","Ukraine"],["ae","阿拉伯聯合大公國","the United Arab Emirates"],
+["gb","英國","the United Kingdom"],["us","美國","the United States"],["uy","烏拉圭","Uruguay"],["uz","烏茲別克","Uzbekistan"],["vu","萬那杜","Vanuatu"],
+["ve","委內瑞拉","Venezuela"],["vn","越南","Vietnam"],["ye","葉門","Yemen"],["zm","尚比亞","Zambia"],["zw","辛巴威","Zimbabwe"],
+// 聯合國觀察員與其他
+["va","梵蒂岡","Vatican City"],["ps","巴勒斯坦","Palestine"],["tw","台灣","the Republic of China"],["xk","科索沃","Kosovo"]
+];
+
+const TOTAL=20;
+const $=s=>document.querySelector(s);
+const el={flag:$("#flag"),stamp:$("#stamp"),reveal:$("#reveal"),bReal:$("#bReal"),bFake:$("#bFake"),bNext:$("#bNext"),
+  game:$("#game"),end:$("#end"),sQ:$("#sQ"),sScore:$("#sScore"),sStreak:$("#sStreak"),sBest:$("#sBest")};
+$("#nCountries").textContent=C.length;
+
+/* ---------- 圖片載入：依序嘗試三個來源 ---------- */
+function urlsOf(c){
+  return [
+    "https://flagcdn.com/w640/"+c[0]+".png",
+    "https://flagcdn.com/"+c[0]+".svg",
+    "https://cdn.jsdelivr.net/gh/lipis/flag-icons@7.2.3/flags/4x3/"+c[0]+".svg",
+    "https://cdn.jsdelivr.net/npm/country-flag-icons@1.5.19/3x2/"+c[0].toUpperCase()+".svg",
+    "https://commons.wikimedia.org/wiki/Special:FilePath/Flag_of_"+encodeURIComponent(c[2].replace(/ /g,"_"))+".svg?width=640"
+  ];
+}
+function tryLoad(url){
+  return new Promise(res=>{
+    const i=new Image(); let done=false;
+    const end=v=>{if(!done){done=true;res(v)}};
+    i.onload=()=>end(true);
+    i.onerror=()=>end(false);
+    setTimeout(()=>end(false),7000);
+    i.src=url;
+  });
+}
+const cache=new Map();
+function resolveFlag(c){
+  if(!cache.has(c[0])){
+    cache.set(c[0],new Promise(res=>{
+      const list=urlsOf(c);let left=list.length;
+      list.forEach((u,k)=>tryLoad(u).then(ok=>{
+        if(ok)res({src:u,idx:k});
+        else if(--left===0)res(null);
+      }));
+    }));
+  }
+  return cache.get(c[0]);
+}
+
+/* ---------- 已滅亡國家（只用 Wikimedia Commons，每面旗列出幾個可能的檔名） ---------- */
+// [id, 中文名, 存續年份, [Commons 檔名候選（不含 .svg）]]
+const OLD=[
+["old-su","蘇聯","1922–1991",["Flag of the Soviet Union"]],
+["old-yu","南斯拉夫","1946–1992",["Flag of Yugoslavia (1946-1992)","Flag of Yugoslavia (1946–1992)","Flag of SFR Yugoslavia"]],
+["old-ddr","東德","1949–1990",["Flag of East Germany"]],
+["old-cs","捷克斯洛伐克","1920–1992",["Flag of Czechoslovakia"]],
+["old-zr","薩伊","1971–1997",["Flag of Zaire"]],
+["old-sv","南越","1955–1975",["Flag of South Vietnam"]],
+["old-sy","南葉門","1967–1990",["Flag of South Yemen"]],
+["old-ny","北葉門","1962–1990",["Flag of North Yemen"]],
+["old-scg","塞爾維亞與蒙特內哥羅","2003–2006",["Flag of Serbia and Montenegro","Flag of Serbia and Montenegro (1992–2006)","Flag of Serbia and Montenegro (1992-2006)"]],
+["old-rh","羅德西亞","1965–1979",["Flag of Rhodesia (1968–1979)","Flag of Rhodesia (1968-1979)","Flag of Rhodesia"]],
+["old-oe","鄂圖曼帝國","1299–1922",["Flag of the Ottoman Empire","Flag of the Ottoman Empire (1844–1922)","Flag of the Ottoman Empire (1844-1922)"]],
+["old-sk","錫金王國","1642–1975",["Flag of Sikkim"]],
+["old-bf","比夫拉","1967–1970",["Flag of Biafra"]],
+["old-mc","滿洲國","1932–1945",["Flag of Manchukuo"]],
+["old-pr","普魯士","1701–1947",["Flag of Prussia (1892–1918)","Flag of Prussia (1892-1918)","Flag of Prussia"]],
+["old-ah","奧匈帝國","1867–1918",["Flag of Austria-Hungary (1867–1918)","Flag of Austria-Hungary (1867-1918)","Flag of Austria-Hungary"]],
+["old-tg","坦干伊喀","1961–1964",["Flag of Tanganyika"]],
+["old-de","德意志帝國","1871–1918",["Flag of the German Empire","Flag of the German Empire (1871–1918)","Flag of the German Empire (1871-1918)"]],
+["old-fry","南斯拉夫聯盟共和國","1992–2003",["Flag of Yugoslavia (1992–2003)","Flag of Yugoslavia (1992-2003)","Flag of Yugoslavia","Flag of FR Yugoslavia"]],
+["old-ky","南斯拉夫王國","1918–1941",["Flag of Yugoslavia (1918–1943)","Flag of Yugoslavia (1918-1943)","Flag of Yugoslavia (1918–1941)","Flag of the Kingdom of Yugoslavia"]],
+["old-it","義大利王國","1861–1946",["Flag of Italy (1861–1946)","Flag of Italy (1861-1946)","Flag of the Kingdom of Italy"]],
+["old-eg","埃及王國","1922–1953",["Flag of Egypt (1922–1958)","Flag of Egypt (1922-1958)","Flag of the Kingdom of Egypt"]],
+["old-qing","清朝","1644–1912",["Flag of the Qing dynasty (1889–1912)","Flag of the Qing dynasty (1889-1912)","Flag of China (1889–1912)","Flag of China (1889-1912)"]],
+["old-kr","大韓帝國","1897–1910",["Flag of Korea (1897–1910)","Flag of Korea (1897-1910)","Flag of the Korean Empire"]],
+["old-ti","西藏（1912–1951 事實獨立時期）","1912–1951",["Flag of Tibet","Flag of Tibet (1912–1950)"]],
+["old-hw","夏威夷王國","1795–1893",["Flag of Hawaii","Flag of the Kingdom of Hawaii"]],
+["old-tv","南非共和國（德蘭士瓦）","1852–1902",["Flag of the Transvaal","Flag of the South African Republic","Flag of the South African Republic (Transvaal)"]],
+["old-ofs","奧蘭治自由邦","1854–1902",["Flag of the Orange Free State","Flag of the Orange Free State (1857–1902)"]],
+["old-kh","高棉共和國","1970–1975",["Flag of the Khmer Republic","Flag of Cambodia (1970–1975)","Flag of Cambodia (1970-1975)"]],
+["old-dk","民主柬埔寨","1975–1979",["Flag of Democratic Kampuchea","Flag of Cambodia (1975–1979)","Flag of Cambodia (1975-1979)"]],
+["old-la","寮國王國","1947–1975",["Flag of Laos (1952–1975)","Flag of Laos (1952-1975)","Flag of the Kingdom of Laos"]],
+["old-kt","加丹加","1960–1963",["Flag of Katanga","Flag of Katanga (1960–1963)","Flag of Katanga (1960-1963)"]],
+["old-gc","大哥倫比亞","1819–1831",["Flag of Gran Colombia","Flag of Gran Colombia (1821–1831)","Flag of Gran Colombia (1821-1831)"]],
+["old-wif","西印度聯邦","1958–1962",["Flag of the West Indies Federation","Flag of the West Indies Federation (1958–1962)"]],
+["old-mf","馬利聯邦","1959–1960",["Flag of the Mali Federation","Flag of Mali Federation"]],
+["old-fr","羅德西亞與尼亞薩蘭聯邦","1953–1963",["Flag of Rhodesia and Nyasaland","Flag of the Federation of Rhodesia and Nyasaland"]],
+["old-ps","教皇國","756–1870",["Flag of the Papal States","Flag of the Papal States (1808–1870)","Flag of the Papal States (1825–1870)"]],
+["old-hre","神聖羅馬帝國","962–1806",["Flag of the Holy Roman Empire","Flag of the Holy Roman Empire (1400–1806)","Flag of the Holy Roman Empire (1400-1806)"]],
+["old-dz","但澤自由市","1920–1939",["Flag of the Free City of Danzig","Flag of Danzig"]]
+];
+const oldCache=new Map();
+function resolveOld(o){
+  if(!oldCache.has(o[0])){
+    oldCache.set(o[0],new Promise(res=>{
+      let left=o[3].length;
+      o[3].forEach(n=>{
+        const u="https://commons.wikimedia.org/wiki/Special:FilePath/"+encodeURIComponent(n.replace(/ /g,"_")+".svg")+"?width=640";
+        tryLoad(u).then(ok=>{ if(ok)res(u); else if(--left===0)res(null); });
+      });
+    }));
+  }
+  return oldCache.get(o[0]);
+}
+
+/* ---------- 虛構旗生成 ---------- */
+function rng(seed){return function(){seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const PAL=["#d52b1e","#ffffff","#0b3d91","#f9c80e","#00843d","#111111","#f77f00","#4aa8d8"];
+function star(cx,cy,R,fill){
+  const p=[];for(let k=0;k<10;k++){const r=k%2?R*.4:R,a=-Math.PI/2+k*Math.PI/5;p.push((cx+r*Math.cos(a)).toFixed(1)+","+(cy+r*Math.sin(a)).toFixed(1));}
+  return '<polygon points="'+p.join(" ")+'" fill="'+fill+'"/>';
+}
+function fakeFlag(){
+  const r=rng((Math.random()*1e9)|0), pick=a=>a[Math.floor(r()*a.length)];
+  const cols=[];while(cols.length<3){const c=pick(PAL);if(!cols.includes(c))cols.push(c);}
+  const [a,b,c]=cols, W=900,H=600; let s="";
+  switch(Math.floor(r()*8)){
+    case 0: s='<rect width="900" height="200" fill="'+a+'"/><rect y="200" width="900" height="200" fill="'+b+'"/><rect y="400" width="900" height="200" fill="'+c+'"/>'+(r()<.6?star(450,300,90,pick([a,c])):"");break;
+    case 1: s='<rect width="300" height="600" fill="'+a+'"/><rect x="300" width="300" height="600" fill="'+b+'"/><rect x="600" width="300" height="600" fill="'+c+'"/>'+(r()<.5?'<circle cx="450" cy="300" r="80" fill="'+pick([a,c])+'"/>':"");break;
+    case 2: s='<rect width="900" height="600" fill="'+a+'"/><rect x="240" width="150" height="600" fill="'+b+'"/><rect y="225" width="900" height="150" fill="'+b+'"/><rect x="285" width="60" height="600" fill="'+c+'"/><rect y="270" width="900" height="60" fill="'+c+'"/>';break;
+    case 3: s='<rect width="900" height="600" fill="'+a+'"/><polygon points="900,0 900,600 0,600" fill="'+b+'"/>'+star(300,200,90,c)+star(600,420,60,c);break;
+    case 4: {let st="";for(let k=0;k<5;k++)st+='<rect y="'+k*120+'" width="900" height="120" fill="'+(k%2?b:a)+'"/>';s=st+'<rect width="400" height="360" fill="'+c+'"/>'+star(200,180,100,b);break;}
+    case 5: s='<rect width="900" height="600" fill="'+a+'"/><circle cx="450" cy="300" r="190" fill="'+b+'"/><circle cx="450" cy="300" r="95" fill="'+c+'"/>';break;
+    case 6: s='<rect width="900" height="300" fill="'+a+'"/><rect y="300" width="900" height="300" fill="'+b+'"/><polygon points="0,0 420,300 0,600" fill="'+c+'"/>'+star(120,300,60,a);break;
+    default: s='<rect width="900" height="600" fill="'+a+'"/><line x1="0" y1="0" x2="900" y2="600" stroke="'+b+'" stroke-width="110"/><line x1="900" y1="0" x2="0" y2="600" stroke="'+b+'" stroke-width="110"/><circle cx="450" cy="300" r="70" fill="'+c+'"/>';
+  }
+  const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+W+' '+H+'" width="'+W+'" height="'+H+'">'+s+'</svg>';
+  return "data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svg);
+}
+
+/* ---------- 遊戲狀態 ---------- */
+let st,locked=true;
+function getBest(){try{return +localStorage.getItem("flagGameBest")||0}catch(e){return 0}}
+function setBest(v){try{localStorage.setItem("flagGameBest",String(v))}catch(e){}}
+function newRun(){
+  st={n:0,score:0,streak:0,used:new Set(),q:null,skipped:0};
+  el.end.style.display="none";el.game.style.display="flex";
+  nextQ();
+}
+function hud(){
+  el.sQ.textContent="第 "+Math.min(st.n,TOTAL)+" / "+TOTAL+" 題";
+  el.sScore.textContent="答對 "+st.score;
+  el.sStreak.textContent="連對 "+st.streak;
+  el.sBest.textContent="最高 "+getBest();
+}
+function setButtons(on){el.bReal.disabled=!on;el.bFake.disabled=!on;}
+async function nextQ(){
+  locked=true;setButtons(false);el.bNext.hidden=true;
+  el.stamp.className="stamp";el.stamp.textContent="";el.flag.style.visibility="hidden";
+  if(st.n>=TOTAL){return finish();}
+  st.n++;hud();el.reveal.textContent="載入中…";
+  let q=null;
+  while(!q){
+    const pool=C.filter(c=>!st.used.has(c[0]));
+    if(!pool.length){break;}
+    const c=pool[Math.floor(Math.random()*pool.length)];
+    st.used.add(c[0]);
+    const rr=Math.random();
+    const kind=rr<.5?"real":rr<.7?"alt":rr<.85?"gen":"old";
+    if(kind==="gen"){ q={kind,country:null,src:fakeFlag(),filter:"none"}; st.used.delete(c[0]); }
+    else if(kind==="old"){
+      st.used.delete(c[0]);
+      const op=OLD.filter(o=>!st.used.has(o[0]));
+      if(!op.length)continue;
+      const o=op[Math.floor(Math.random()*op.length)];
+      st.used.add(o[0]);
+      const src=await resolveOld(o);
+      if(!src){st.skipped++;continue;}
+      q={kind,old:o,country:null,src,filter:"none"};
+    }
+    else{
+      const res=await resolveFlag(c);
+      if(!res){st.skipped++;el.reveal.textContent="載入中…（已跳過 "+st.skipped+" 面載入失敗的旗）";continue;}
+      q={kind,country:c,src:res.src,filter:kind==="alt"?"hue-rotate("+(100+Math.floor(Math.random()*160))+"deg)":"none"};
+    }
+  }
+  if(!q){el.reveal.textContent="所有圖片都載入失敗，請檢查網路後重新整理。";return;}
+  st.q=q;
+  el.flag.onload=()=>{el.flag.style.visibility="visible";locked=false;setButtons(true);el.reveal.textContent="這面旗存在嗎？";};
+  el.flag.onerror=()=>{st.skipped++;st.n--;nextQ();};
+  el.flag.style.filter=q.filter;
+  el.flag.src=q.src;
+}
+function answer(sayReal){
+  if(locked||!st.q)return;locked=true;setButtons(false);
+  const q=st.q,isReal=q.kind==="real",ok=sayReal===isReal;
+  if(ok){st.score++;st.streak++;}else{st.streak=0;}
+  if(st.score>getBest()&&st.n>=TOTAL)setBest(st.score);
+  el.stamp.textContent=ok?"正確":"錯誤";
+  el.stamp.className="stamp show "+(ok?"good":"bad");
+  const name=q.country?q.country[1]:"";
+  if(q.kind==="real") el.reveal.innerHTML="<b>"+(ok?"放行！":"看走眼了。")+"</b> 這是真的，是<b>"+name+"</b>的國旗。";
+  else if(q.kind==="alt"){ el.flag.style.filter="none";
+    el.reveal.innerHTML="<b>"+(ok?"抓到了！":"被騙了。")+"</b> 這是<b>"+name+"</b>的國旗，但剛才我把顏色改掉了，現在顯示的才是原版。"; }
+  else if(q.kind==="old") el.reveal.innerHTML="<b>"+(ok?"抓到了！":"被騙了。")+"</b> 這是已經滅亡的<b>"+q.old[1]+"</b>（"+q.old[2]+"）的國旗，現在已經不存在了。";
+  else el.reveal.innerHTML="<b>"+(ok?"抓到了！":"被騙了。")+"</b> 這面旗是程式隨機生成的，世界上沒有這個國家。";
+  hud();
+  el.bNext.hidden=false;el.bNext.textContent=st.n>=TOTAL?"看成績":"下一題";el.bNext.focus({preventScroll:true});
+}
+function finish(){
+  const sc=st.score,prev=getBest();
+  if(sc>prev)setBest(sc);
+  el.game.style.display="none";el.end.style.display="block";
+  el.stamp.className="stamp";
+  $("#eScore").textContent=sc+" / "+TOTAL;
+  const msg=sc===TOTAL?"滿分！你是旗幟界的邊境守門員。":sc>=17?"很強，幾乎沒有假旗能通過你的眼睛。":sc>=13?"不錯，再玩幾輪就能分辨出改色旗。":sc>=9?"普普通通，改過顏色的旗最容易騙到你。":"今天海關失守了，再來一輪吧。";
+  $("#eText").textContent=msg;
+  $("#eBest").textContent=sc>prev?"新紀錄！":"目前最高紀錄："+getBest()+" / "+TOTAL;
+  hud();
+  if(st.skipped)$("#eBest").textContent+="（本輪有 "+st.skipped+" 面旗因圖片載入失敗被跳過）";
+}
+el.bReal.onclick=()=>answer(true);
+el.bFake.onclick=()=>answer(false);
+el.bNext.onclick=nextQ;
+$("#bAgain").onclick=newRun;
+document.addEventListener("keydown",e=>{
+  if(e.key==="ArrowLeft")answer(true);
+  else if(e.key==="ArrowRight")answer(false);
+  else if((e.key==="Enter"||e.key===" ")&&!el.bNext.hidden&&document.activeElement!==el.bNext){e.preventDefault();nextQ();}
+});
+
+/* ---------- 圖片連結檢查 ---------- */
+$("#bCheck").onclick=async function(){
+  const btn=this,out=$("#linkOut");btn.disabled=true;out.textContent="檢查中…";
+  const fails=[],bySrc=[0,0,0,0,0];let done=0;
+  const queue=C.slice();
+  async function worker(){
+    while(queue.length){
+      const c=queue.shift();
+      const res=await resolveFlag(c);
+      if(res)bySrc[res.idx]++;else fails.push(c[0]+" "+c[1]);
+      done++;out.textContent="檢查中… "+done+" / "+C.length;
+    }
+  }
+  await Promise.all(Array.from({length:10},worker));
+  const oldFails=[];
+  for(const o of OLD){ if(!(await resolveOld(o))) oldFails.push(o[0]+" "+o[1]); }
+  out.textContent="已滅亡國家旗可用："+(OLD.length-oldFails.length)+" / "+OLD.length+(oldFails.length?"\n失敗："+oldFails.join("、"):"")+"\n\n共 "+C.length+" 面旗\n最先載入成功的來源：\nflagcdn PNG：" +bySrc[0]+"\nflagcdn SVG：" +bySrc[1]+"\njsDelivr flag-icons：" +bySrc[2]+"\njsDelivr country-flag-icons：" +bySrc[3]+"\nWikimedia：" +bySrc[4]+"\n全部失敗：" +fails.length+(fails.length?"\n"+fails.join("\n"):"");
+  btn.disabled=false;
+};
+
+newRun();
+</script>
+</body>
+</html>
